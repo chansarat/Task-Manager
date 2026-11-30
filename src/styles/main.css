@@ -349,10 +349,6 @@ button {
   border-bottom-color: var(--blue-600);
 }
 
-.header-action {
-  flex-shrink: 0;
-}
-
 /* Main Workspace */
 .workspace {
   max-width: 1280px;

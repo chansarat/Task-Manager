@@ -83,7 +83,6 @@ const dom = {
   navDocsBtn: document.getElementById("nav-docs-btn"),
   navPrivacyBtn: document.getElementById("nav-privacy-btn"),
   navAccountBtn: document.getElementById("nav-account-btn"),
-  headerAiBtn: document.getElementById("header-ai-btn"),
 
   // Workspace Header & Banner
   workspaceTitle: document.getElementById("workspace-title"),
@@ -1013,7 +1012,6 @@ function bindEvents() {
   dom.navDocsBtn?.addEventListener("click", () => openDocsModal("modules"));
   dom.navPrivacyBtn?.addEventListener("click", () => openDocsModal("privacy"));
   dom.navAccountBtn?.addEventListener("click", openAccountModal);
-  dom.headerAiBtn?.addEventListener("click", openAiChatbox);
 
   // Workspace Action Buttons
   dom.openAddTaskBtn?.addEventListener("click", openAddTaskModal);
