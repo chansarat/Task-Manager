@@ -27,9 +27,9 @@ export const CLASSIFICATION_COLOR_OPTIONS = [
 export const VALID_COLORS = new Set(CLASSIFICATION_COLOR_OPTIONS.map((c) => c.value));
 
 export const AI_STARTER_PROMPTS = [
+  "Show my urgent tasks today",
   "How should I prioritize urgent vs. important tasks today?",
   "Give me a 5-step checklist to break down a large project.",
-  "What is a realistic time-blocking routine for deep focus?",
 ];
 
 /**

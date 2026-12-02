@@ -41,6 +41,7 @@ Returns `{ "ok": true }` for server readiness checks.
 | `src/js/constants.js` | Configuration & safe SVG builder | `STORAGE_KEY`, `DEFAULT_CLASSIFICATIONS`, `CLASSIFICATION_COLOR_OPTIONS`, `createSvgIcon` |
 | `src/js/storage.js` | Browser persistence, schema normalization & optional Supabase sync | `loadWorkspaceState`, `saveWorkspaceState`, `normalizeWorkspaceState` |
 | `src/js/taskHelpers.js` | Pure domain logic for validation, urgency sorting, filtering & formatting | `findDuplicateTask`, `filterTasks`, `sortTasksForDisplay`, `calculateTaskMetrics`, `isTaskOverdue` |
+| `src/js/localTaskAssistant.js` | 100% private in-browser task lookup for urgent, due, pending, and summary queries | `answerLocalTaskQuery` |
 | `src/js/renderers.js` | Safe DOM rendering via `createElement` and `textContent` | `renderStatsStrip`, `renderFilterBar`, `renderTaskList`, `renderRecycleBin`, `renderAiChat` |
 | `src/js/aiHelperService.js` | Fetch client for `/api/ai-helper` with 15s timeout & error handling | `requestAiHelp` |
 | `src/js/main.js` | Main controller managing state, events, dialogs, banners, and AI chatbox | `init`, `commitWorkspace`, `renderApp` |

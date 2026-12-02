@@ -7,6 +7,7 @@
 
 import { requestAiHelp } from "./aiHelperService.js";
 import { AI_STARTER_PROMPTS, createSvgIcon } from "./constants.js";
+import { answerLocalTaskQuery } from "./localTaskAssistant.js";
 import {
   renderAddTaskClassificationOptions,
   renderAiChat,
@@ -963,10 +964,26 @@ async function sendAiMessage(rawQuestion) {
 
   const historySnapshot = [...uiState.ai.messages];
   uiState.ai.messages = [...uiState.ai.messages, userMsg];
-  uiState.ai.isLoading = true;
   if (dom.aiHelperInput) {
     dom.aiHelperInput.value = "";
   }
+
+  const localReply = answerLocalTaskQuery(question, workspace);
+  if (localReply !== null) {
+    uiState.ai.messages = [
+      ...uiState.ai.messages,
+      {
+        id: `ai_local_${Date.now()}`,
+        role: "assistant",
+        content: localReply,
+        timestamp: new Date().toISOString(),
+      },
+    ];
+    renderAiSection();
+    return;
+  }
+
+  uiState.ai.isLoading = true;
   renderAiSection();
 
   try {
