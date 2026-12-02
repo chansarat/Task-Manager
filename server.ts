@@ -102,12 +102,20 @@ function sanitizeHistory(rawHistory: unknown): ChatHistoryItem[] {
 
 function getAllowedOrigins(): Set<string> {
   const raw = process.env.ALLOWED_ORIGINS || "";
-  return new Set(
-    raw
-      .split(",")
-      .map((origin) => origin.trim().replace(/\/+$/, ""))
-      .filter((origin) => /^https?:\/\/[^/\s]+$/i.test(origin))
-  );
+  const origins = new Set<string>();
+  for (const entry of raw.split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin entries.
+    }
+  }
+  return origins;
 }
 
 /**
@@ -183,7 +191,7 @@ async function startServer(): Promise<void> {
 
     try {
       const systemInstruction =
-        "You are Task Manager's concise, practical productivity and task-planning assistant. Help users break down work, estimate realistic steps, organize classifications, prioritize deadlines, and overcome procrastination. Keep answers clear, structured, and concise (under 180 words unless asked for more detail). Never ask for or claim access to private user task databases.";
+        "You are Task Manager's concise, practical productivity and task-planning assistant. Help users break down work, estimate realistic steps, organize classifications, prioritize deadlines, and overcome procrastination. Keep answers clear, structured, and concise (under 180 words unless asked for more detail). Never ask for or claim access to private user task databases; if a user asks to view their saved tasks or urgent tasks, remind them their tasks stay private in the browser and point them to the Due Date filter (Today/Overdue) or the top of their Task Workspace where urgent tasks appear first.";
 
       const isTransientError = (msg: string): boolean =>
         msg.includes("503") ||
@@ -191,43 +199,76 @@ async function startServer(): Promise<void> {
         msg.includes("502") ||
         msg.includes("504") ||
         msg.includes("DEADLINE_EXCEEDED") ||
+        msg.includes("timed out") ||
         msg.includes("overloaded") ||
         msg.includes("high demand");
 
       const sleep = (ms: number): Promise<void> =>
         new Promise((resolve) => setTimeout(resolve, ms));
 
-      const attempts: Array<{ model: string; useLowThinking: boolean; delayMs: number }> = [
-        { model: "gemini-4-hydrogen", useLowThinking: true, delayMs: 0 },
-        { model: "gemini-4-hydrogen", useLowThinking: true, delayMs: 900 },
-        { model: "gemini-3.1-flash-lite", useLowThinking: false, delayMs: 600 },
-        { model: "gemini-3.1-flash-lite", useLowThinking: false, delayMs: 1500 },
+      const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
+        new Promise<T>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(new Error("Request timed out while waiting for Gemini."));
+          }, timeoutMs);
+          promise.then(
+            (val) => {
+              clearTimeout(timer);
+              resolve(val);
+            },
+            (err) => {
+              clearTimeout(timer);
+              reject(err);
+            }
+          );
+        });
+
+      const attempts: Array<{
+        model: string;
+        useLowThinking: boolean;
+        delayMs: number;
+        timeoutMs: number;
+      }> = [
+        { model: "gemini-4-hydrogen", useLowThinking: true, delayMs: 0, timeoutMs: 10000 },
+        { model: "gemini-3.1-flash-lite", useLowThinking: false, delayMs: 250, timeoutMs: 12000 },
+        { model: "gemini-3.1-flash-lite", useLowThinking: false, delayMs: 1000, timeoutMs: 12000 },
       ];
 
       let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
       let lastError: unknown = null;
 
-      for (const attempt of attempts) {
+      for (let i = 0; i < attempts.length; i += 1) {
+        const attempt = attempts[i];
         if (attempt.delayMs > 0) {
           await sleep(attempt.delayMs);
         }
 
         try {
-          response = await ai.models.generateContent({
-            model: attempt.model,
-            contents: prompt,
-            config: {
-              systemInstruction,
-              ...(attempt.useLowThinking
-                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-                : {}),
-            },
-          });
+          response = await withTimeout(
+            ai.models.generateContent({
+              model: attempt.model,
+              contents: prompt,
+              config: {
+                systemInstruction,
+                ...(attempt.useLowThinking
+                  ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                  : {}),
+              },
+            }),
+            attempt.timeoutMs
+          );
           lastError = null;
           break;
         } catch (err: unknown) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
+          const isRateLimit = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED");
+          const hasDifferentNextModel =
+            i + 1 < attempts.length && attempts[i + 1].model !== attempt.model;
+
+          if (isRateLimit && hasDifferentNextModel) {
+            continue;
+          }
           if (!isTransientError(msg)) {
             throw err;
           }
@@ -262,7 +303,7 @@ async function startServer(): Promise<void> {
       if (errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED")) {
         res.status(429).json({
           error:
-            "AI Helper rate limit reached. Please wait a moment and try again.",
+            "AI Helper rate limit reached. Please wait a moment and try again, or check your Gemini API key quota in Settings > Secrets.",
         });
         return;
       }
@@ -275,6 +316,14 @@ async function startServer(): Promise<void> {
         res.status(503).json({
           error:
             "The AI service is temporarily experiencing high demand. Please wait a few seconds and try again.",
+        });
+        return;
+      }
+
+      if (errMsg.includes("timed out") || errMsg.includes("DEADLINE_EXCEEDED")) {
+        res.status(504).json({
+          error:
+            "The AI service took too long to respond. Please try again in a moment.",
         });
         return;
       }
